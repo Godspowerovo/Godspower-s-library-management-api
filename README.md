@@ -1,69 +1,62 @@
 # Library Management API
 
-A small API for keeping track of books, members, and borrowed books. It uses
-Express and SQLite, and can send email notifications.
+An Express API for managing books, library members, and borrowing records. Data is stored in SQLite.
 
-## Run the API
+## Run locally
 
-You need Node.js 24 or newer. In PowerShell, go to this folder and install the
-packages:
+Use a Node.js version that supports the built-in `node:sqlite` module. From this project folder, install the dependencies:
 
 ```powershell
-cd C:\Users\USER\Desktop\GP-library-api\library-api
 npm install
 ```
 
-Copy `.env.example` to `.env` if you have not already done so:
+Create a `.env` file from the example if you don't already have one:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-For testing without email, clear the example values in `.env`:
-
-```env
-EMAIL_USER=
-EMAIL_PASS=
-```
-
-Notifications will then be printed in the terminal. To send real email, put
-your SMTP settings in `.env`. For Gmail, use an App Password.
-
-Start the server:
+Start the API:
 
 ```powershell
 npm start
 ```
 
-Keep that terminal open. Visit <http://localhost:3000> to check that the server
-is running. Use `npm run dev` if you want it to restart when you edit a file.
+It listens on port `3000` by default. Set `PORT` in `.env` to use another port. Open <http://localhost:3000/> to check that it's running.
 
-The app creates `library.db` in this folder and saves the library data there.
+The SQLite database is named `library.db` and is created in the working directory.
+
+## Email
+
+The API sends emails when a member joins, borrows a book, returns a book, or is suspended. It also sends overdue reminders.
+
+Set `EMAIL_HOST`, `EMAIL_USER`, and `EMAIL_PASS` in `.env` to configure SMTP. `EMAIL_PORT` defaults to `587`; `EMAIL_FROM` is optional and defaults to `EMAIL_USER`. If `EMAIL_USER` or `EMAIL_PASS` is empty, email messages are printed in the terminal instead. Delivery errors are logged in the terminal.
+
+Overdue reminders run at 8:00 AM while the API process is running. You can also trigger them with `POST /api/borrows/send-overdue-reminders`.
 
 ## Routes
 
 | Method | URL | Purpose |
 |---|---|---|
-| GET | `/` | Check the server |
-| GET | `/api/books` | List books; add `?search=word` to search |
+| GET | `/` | Check that the API is running |
+| GET | `/api/books` | List books; use `?search=word` to search titles, authors, or genres |
 | GET | `/api/books/:id` | Get a book |
 | POST | `/api/books` | Add a book |
-| PUT | `/api/books/:id` | Edit a book |
-| DELETE | `/api/books/:id` | Delete a book if it isn't borrowed |
+| PUT | `/api/books/:id` | Update a book |
+| DELETE | `/api/books/:id` | Delete a book if it has no unreturned loans |
 | GET | `/api/members` | List members |
 | GET | `/api/members/:id` | Get a member |
-| GET | `/api/members/:id/borrows` | See a member's borrow history |
+| GET | `/api/members/:id/borrows` | Get a member's borrowing history |
 | POST | `/api/members` | Add a member |
-| PUT | `/api/members/:id` | Edit a member or change their status |
-| DELETE | `/api/members/:id` | Delete a member with no unreturned books |
-| GET | `/api/borrows` | List borrow records; filter with `?status=overdue` |
-| GET | `/api/borrows/:id` | Get a borrow record |
+| PUT | `/api/members/:id` | Update a member or change their status |
+| DELETE | `/api/members/:id` | Delete a member if they have no unreturned books |
+| GET | `/api/borrows` | List borrowing records; filter with `?status=overdue` |
+| GET | `/api/borrows/:id` | Get a borrowing record |
 | POST | `/api/borrows` | Borrow a book |
 | PUT | `/api/borrows/:id/return` | Return a book |
 | POST | `/api/borrows/send-overdue-reminders` | Send overdue reminders now |
 
-Requests that create or update records should send JSON with the
-`Content-Type: application/json` header.
+Send JSON requests with the `Content-Type: application/json` header.
 
 For example, add a book:
 
@@ -88,7 +81,7 @@ Add a member:
 }
 ```
 
-To borrow a book, use the member and book IDs returned by the API:
+Borrow a book using the member and book IDs returned by the API:
 
 ```json
 {
@@ -97,7 +90,4 @@ To borrow a book, use the member and book IDs returned by the API:
 }
 ```
 
-Suspended members can't borrow, and books with no available copies can't be
-borrowed. Borrowing reduces the copy count; returning adds one back. Loans are
-due after `LOAN_DAYS` (14 days). Overdue loans are checked when you
-view borrow records, and reminder emails are scheduled for 8:00 AM each day.
+Suspended members can't borrow, and a book must have an available copy to be borrowed. Loan length is set by `LOAN_DAYS` in `.env`; it defaults to 14 days. Borrow records are marked overdue when their due date has passed.
